@@ -5,11 +5,16 @@ from odoo_https.quotation import plan_lines, commands, verify
 
 def run(env):
     assert env.cr.dbname == 'transport_ci'
+    # The empty CI database has no localization or company fiscal country.
+    # Configure only this synthetic transaction, without installing a chart.
+    country = env.ref('base.us')
+    env.company.partner_id.country_id = country
+    env.company.account_fiscal_country_id = country
     env.company.tax_calculation_rounding_method = 'round_per_line'
     partner = env['res.partner'].create({'name':'Synthetic quote partner'})
     product = env['product.product'].create({'name':'Synthetic quote product','detailed_type':'consu'})
     pricelist = env['product.pricelist'].create({'name':'Synthetic quote prices','currency_id':env.company.currency_id.id})
-    tax = env['account.tax'].create({'name':'Synthetic ten percent','amount':10,'amount_type':'percent','type_tax_use':'sale','price_include':False})
+    tax = env['account.tax'].create({'name':'Synthetic ten percent','amount':10,'amount_type':'percent','type_tax_use':'sale','price_include':False,'country_id':country.id})
     money = D(str(env.company.currency_id.rounding))
     scale = env['decimal.precision'].precision_get('Product Price')
     rows=[dict(name='Synthetic first line',product_id=product.id,uom_id=product.uom_id.id,quantity='2',unit_price='10.00',tax_ids=[tax.id],section='First'),
@@ -31,7 +36,10 @@ def run(env):
     order.order_line.filtered(lambda l:not l.display_type)[0].price_unit=11
     env.flush_all()
     assert verify_read(*read())['status']=='mismatch'
+    order_id = order.id
     env.cr.rollback()
+    env.invalidate_all(flush=False)
+    assert not env['sale.order'].browse(order_id).exists()
     print('ODOO_QUOTATION_PLAN_VERIFY_OK',flush=True)
 
 
