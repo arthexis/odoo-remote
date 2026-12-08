@@ -108,6 +108,32 @@ def run():
             else:
                 raise AssertionError('Duplicate SKU accepted')
             print('ODOO_CATALOG_READ_ACCEPTANCE_OK')
+            from odoo_https.quotation_search import QuotationReader, QUOTATION_SEARCH_METHODS
+            quote_client = Client(f'https://localhost:{server.server_port}', 'transport_ci',
+                                  list(QUOTATION_SEARCH_METHODS), timeout=5)
+            reader = QuotationReader(quote_client, admin)
+            rows = reader.search(query='DISCOVERY-REF')
+            assert len(rows)==1 and rows[0]['client_order_ref']=='DISCOVERY-REF'
+            row = rows[0]
+            assert row['state']=='draft' and row['currency_id'] and row['amount_total']==12
+            assert reader.search(folio=row['name'])==rows
+            assert reader.search(query='Synthetic discovery line')==rows
+            template = quote_client.call(*admin('sale.order'), 'sale.order',
+                'search_read', [[['id','=',row['id']]]],
+                {'fields':['sale_order_template_id'],'limit':1})[0]['sale_order_template_id']
+            assert template and reader.search(template_id=template[0])==rows
+            product_id = catalog.find_sku('SYNTH-UNIQUE')['product_variant_id'][0]
+            assert reader.search(product_id=product_id)==rows
+            assert reader.search(query='DISCOVERY-REF',customer='missing customer')==[]
+            both = reader.search(customer='Synthetic discovery customer')
+            assert len(both)==2 and reader.search(customer='Synthetic discovery customer',limit=1,offset=1)==both[1:]
+            try:
+                QuotationReader(quote_client, limited).search(query='DISCOVERY-REF')
+            except TransportError as exc:
+                assert exc.code=='access_denied', exc.code
+            else:
+                raise AssertionError('Quotation access without sales permission')
+            print('ODOO_QUOTATION_SEARCH_ACCEPTANCE_OK',flush=True)
         finally:
             server.shutdown()
             server.server_close()

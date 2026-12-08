@@ -27,6 +27,19 @@ env['crm.lead'].create({'name':'Synthetic transport opportunity','type':'opportu
 category = env['product.category'].create({'name':'Synthetic catalog category'})
 for name, sku in [('Synthetic product','SYNTH-UNIQUE'), ('Synthetic duplicate 1','SYNTH-DUP'), ('Synthetic duplicate 2','SYNTH-DUP')]:
     env['product.template'].create({'name':name,'default_code':sku,'categ_id':category.id,'detailed_type':'consu'})
+partner = env['res.partner'].create({'name':'Synthetic discovery customer'})
+template = env['sale.order.template'].create({'name':'Synthetic discovery template'})
+product = env['product.template'].search([('default_code','=','SYNTH-UNIQUE')]).product_variant_id
+env.company.partner_id.country_id = env.ref('base.us')
+env.company.account_fiscal_country_id = env.ref('base.us')
+pricelist = env['product.pricelist'].create({'name':'Synthetic discovery prices',
+    'currency_id':env.company.currency_id.id})
+order = env['sale.order'].create({'partner_id':partner.id,'pricelist_id':pricelist.id,
+    'sale_order_template_id':template.id,'client_order_ref':'DISCOVERY-REF',
+    'order_line':[(0,0,{'name':'Synthetic discovery line','product_id':product.id,
+        'product_uom':product.uom_id.id,'product_uom_qty':1,'price_unit':12,'tax_id':[(6,0,[])]})]})
+env['sale.order'].create({'partner_id':partner.id,'pricelist_id':pricelist.id,
+    'client_order_ref':'DISCOVERY-SECOND'})
 env.cr.commit()
 print('TRANSPORT_FIXTURE_OK')
 PY
