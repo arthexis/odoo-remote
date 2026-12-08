@@ -6,9 +6,12 @@ import re
 from psycopg2.errors import LockNotAvailable, SerializationFailure
 from odoo import api, fields, models, _
 from odoo.exceptions import AccessError, UserError
+from odoo.tools import html_sanitize
 
 _METADATA = ('name', 'subtitle', 'blog_id', 'is_published', 'website_url',
-             'seo_name', 'cover_properties', 'author_id', 'tag_ids', 'published_date')
+             'seo_name', 'cover_properties', 'author_id', 'tag_ids', 'published_date',
+             'active', 'website_id', 'teaser_manual', 'website_meta_title',
+             'website_meta_description', 'website_meta_keywords', 'website_meta_og_img')
 _MAX_BYTES = 65536
 
 
@@ -22,6 +25,9 @@ class BlogPost(models.Model):
     def _editorial_cas_record(self, ident):
         if not self.env.user.has_group('base.group_system'):
             raise AccessError(_('Editorial access denied.'))
+        if self.env.context.get('lang') not in (None, False, 'en_US'):
+            raise UserError(_('Only source-language editorial changes are supported.'))
+        self = self.with_context({}, lang='en_US', allowed_company_ids=self.env.companies.ids)
         self.check_access_rights('read')
         self.check_access_rights('write')
         if type(ident) is not int or not 0 < ident <= 2147483647:
@@ -35,15 +41,31 @@ class BlogPost(models.Model):
 
     def _editorial_cas_snapshot(self):
         self.ensure_one()
+        self.flush_recordset()
         self.invalidate_recordset()
         self.check_access_rule('read')
         self.check_access_rule('write')
         # read() serializes relational and date fields in RPC-compatible form.
         metadata = self.read(list(_METADATA))[0]
+        metadata['tag_ids'] = sorted(metadata['tag_ids'])
+        # Odoo 16 stores translated content as JSONB. Reject existing
+        # translations rather than implicitly re-mapping or erasing them.
+        self.env.cr.execute(
+            'SELECT content, to_jsonb(blog_post), write_date FROM blog_post WHERE id=%s',
+            [self.id])
+        result = self.env.cr.fetchone()
+        if not result:
+            raise UserError(_('Editorial record unavailable.'))
+        stored, raw, stamp = result
+        if not isinstance(stored, dict) or set(stored) != {'en_US'}:
+            raise UserError(_('Translated or unavailable content is unsupported.'))
+        metadata['stored'] = {k: raw[k] for k in _METADATA if k in raw}
+        if stored['en_US'] != self.content:
+            raise UserError(_('Editorial source content mismatch.'))
         if metadata['is_published'] is not False:
             raise UserError(_('Editorial record must be unpublished.'))
         return {'post_id': self.id,
-                'write_date': fields.Datetime.to_string(self.write_date),
+                'write_date': stamp.isoformat(sep=' ', timespec='microseconds'),
                 'content_sha256': _digest(self.content or ''),
                 'metadata_sha256': _digest(json.dumps(metadata, sort_keys=True,
                                                       ensure_ascii=False))}
@@ -71,8 +93,18 @@ class BlogPost(models.Model):
             if type(request[k]) is not str or not re.fullmatch('[0-9a-f]{64}', request[k]):
                 raise UserError(_('Invalid editorial revision.'))
         if type(request['write_date']) is not str or not re.fullmatch(
-                r'\d{4}-\d\d-\d\d \d\d:\d\d:\d\d', request['write_date']):
+                r'\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{6}', request['write_date']):
             raise UserError(_('Invalid editorial revision.'))
+        # website_blog.content disables field sanitization in Odoo 16.
+        # Invoke the sanitizer independently of the caller's privilege.
+        try:
+            clean = html_sanitize(html, silent=False, sanitize_tags=True,
+                                  sanitize_attributes=True, sanitize_form=True,
+                                  strip_style=True)
+        except Exception:
+            raise UserError(_('Invalid editorial HTML.')) from None
+        if str(clean) != html:
+            raise UserError(_('Editorial HTML is not canonical safe HTML.'))
         row = self._editorial_cas_record(request['post_id'])
         try:
             with self.env.cr.savepoint():
@@ -82,8 +114,7 @@ class BlogPost(models.Model):
                 before = row._editorial_cas_snapshot()
                 if any(before[k] != request[k] for k in before):
                     raise UserError(_('Stale editorial revision.'))
-                # Let native ORM HTML sanitization run. Any transformation fails
-                # closed and the savepoint rolls back the attempted write.
+                # Exact readback remains mandatory even after sanitization.
                 if not row.write({'content': html}):
                     raise UserError(_('Editorial write rejected.'))
                 row.flush_recordset()

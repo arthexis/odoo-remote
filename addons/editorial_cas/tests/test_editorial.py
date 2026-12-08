@@ -40,3 +40,65 @@ class EditorialCAS(TransactionCase):
             self.api.with_user(user).editorial_cas_revision(self.post.id)
         with self.assertRaises(AccessError):
             self.api.with_user(user).editorial_content_cas({})
+
+    def test_translation_context_and_stored_translation_rejected(self):
+        rev = self.api.editorial_cas_revision(self.post.id)
+        with self.assertRaisesRegex(UserError, 'source-language'):
+            self.api.with_context(lang='fr_FR').editorial_cas_revision(self.post.id)
+        self.post.flush_recordset()
+        self.env.cr.execute(
+            "UPDATE blog_post SET content = content || jsonb_build_object('fr_FR', %s::text) WHERE id=%s",
+            ['<p>Traduction</p>', self.post.id])
+        self.post.invalidate_recordset()
+        with self.assertRaisesRegex(UserError, 'Translated or unavailable'):
+            self.api.editorial_content_cas(dict(rev,new_content='<p>Changed</p>'))
+        self.env.cr.execute('SELECT content FROM blog_post WHERE id=%s', [self.post.id])
+        self.assertEqual(self.env.cr.fetchone()[0]['fr_FR'], '<p>Traduction</p>')
+
+    def test_privileged_sanitization(self):
+        admin = self.env['res.users'].create({'name':'Synthetic editor','login':'editorial-admin',
+            'groups_id':[(6,0,[self.env.ref('base.group_system').id,
+                self.env.ref('website.group_website_designer').id,
+                self.env.ref('base.group_sanitize_override').id])]})
+        api = self.api.with_user(admin)
+        rev = api.editorial_cas_revision(self.post.id)
+        for html in ('<p onclick="alert(1)">Changed</p>', '<script>alert(1)</script>',
+                     '<a href="javascript:alert(1)">Click</a>'):
+            with self.assertRaises(UserError):
+                api.editorial_content_cas(dict(rev,new_content=html))
+            self.assertEqual(api.editorial_cas_revision(self.post.id),rev)
+
+    def test_record_rule_denial(self):
+        admin = self.env['res.users'].create({'name':'Restricted editor','login':'editorial-restricted',
+            'groups_id':[(6,0,[self.env.ref('base.group_system').id,
+                self.env.ref('website.group_website_designer').id])]})
+        api = self.api.with_user(admin)
+        rev = api.editorial_cas_revision(self.post.id)
+        self.env['ir.rule'].create({'name':'Synthetic deny editorial record',
+            'model_id':self.env['ir.model']._get('blog.post').id,
+            'domain_force':"[('id','=',0)]"})
+        with self.assertRaises(AccessError):
+            api.editorial_content_cas(dict(rev,new_content='<p>Changed</p>'))
+        self.assertEqual(self.post.content,'<p>Original</p>')
+
+    def test_readback_rollback_after_actual_write(self):
+        from unittest.mock import patch
+        rev = self.api.editorial_cas_revision(self.post.id)
+        original = type(self.post).write
+        def changed_metadata(record, vals):
+            return original(record, dict(vals, name='Unexpected rename'))
+        with patch.object(type(self.post), 'write', changed_metadata):
+            with self.assertRaisesRegex(UserError, 'readback mismatch'):
+                self.api.editorial_content_cas(dict(rev,new_content='<p>Changed</p>'))
+        self.assertEqual(self.api.editorial_cas_revision(self.post.id), rev)
+
+    def test_published_and_invalid_revision(self):
+        rev = self.api.editorial_cas_revision(self.post.id)
+        with self.assertRaises(UserError):
+            self.api.editorial_content_cas(dict(rev, new_content='<p>Changed</p>', extra=True))
+        with self.assertRaises(UserError):
+            self.api.editorial_content_cas(dict(rev, new_content='x'*65537))
+        self.post.is_published = True
+        with self.assertRaises(UserError):
+            self.api.editorial_content_cas(dict(rev,new_content='<p>Changed</p>'))
+        self.assertEqual(self.post.content,'<p>Original</p>')
