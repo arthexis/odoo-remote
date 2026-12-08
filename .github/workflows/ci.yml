@@ -11,6 +11,7 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -m unittest discover -s tests -v
+      - run: python3 -S tools/benchmark_pricing.py
   odoo16:
     runs-on: ubuntu-latest
     timeout-minutes: 30

@@ -48,6 +48,24 @@ ambiguous matches. Results obey the caller's Odoo access rules and are not a
 transactional catalog snapshot or a guarantee of uniqueness across hidden or
 inactive records. No product, price or quotation mutation is implemented here.
 
+### Offline quotation price planning
+
+The MIT-licensed `odoo_https.pricing` module validates caller-supplied
+CSV manifests and reconciles Decimal unit prices against both aggregate
+and per-line HALF_UP totals. The planner accepts decimal-place quanta,
+uses at most four ticks per line, and fails closed on search exhaustion.
+It neither opens an Odoo session nor creates a product or quotation.
+The caller retains currency/tax policy and must verify persisted prices.
+
+The planner stores exact integer extension states, uses compact base-nine
+paths, and eliminates unreachable states with suffix bounds. Its frontier
+is capped at 2,000 states, with at most 300,000 candidate transitions.
+Pruning and budget exhaustion may reject feasible plans; no approximate
+price is returned. The independent small-case oracle checks optimality
+before pruning. Run the Linux resource acceptance with
+`python3 -S tools/benchmark_pricing.py` (128 MiB address space and seven
+seconds per isolated process). This is not a production latency guarantee.
+
 ## Offline quotation line planning
 
 `odoo_https.quotation` builds a deterministic, immutable plan from explicit
