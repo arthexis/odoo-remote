@@ -20,3 +20,21 @@ uses the supported Other OSI approved licence value. Do not install alongside
 another addon overriding the same lifecycle without validating an offline
 migration and rollback. Site-specific upgrade mappings belong in the
 installation's private configuration and operating documentation.
+
+## Migration acceptance gate
+
+`tools/migration_preflight.py` is an offline inventory planning primitive,
+not an installer or database migration. It requires explicitly supplied legacy
+and destination names, checks for missing items and collisions, and records the
+cron and record-count inventory. Repeated planning does not modify inventory.
+Rollback requires a verified offline database and addon backup. A real rename
+must additionally preserve ORM metadata, references, field values, access rules,
+configuration, external IDs and cron state atomically, and must be exercised
+against a disposable legacy Odoo database including failure and restore. This
+has not been implemented or validated; hold merge for migration acceptance.
+
+A lead row lock does not by itself prevent another transaction from creating a
+related activity, because activities use a polymorphic reference. Concurrent
+activity creation and archive require a shared locking protocol or another
+validated serialization strategy before the no-pending-activity guarantee can
+be accepted. Test concurrent workers and activity creation on PostgreSQL.
