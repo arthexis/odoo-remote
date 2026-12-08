@@ -38,3 +38,10 @@ A no-op row-version update makes stale PostgreSQL repeatable-read snapshots
 conflict instead of silently missing a newly committed activity. Restore a paid
 archived lead before admitting a new activity. Hosted acceptance exercises
 independent transactions; direct SQL that bypasses ORM is outside this contract.
+
+The narrow offline SQL rename primitive in tools/legacy_rename.py has an
+explicit mapping and uses transactional DDL and metadata updates. Its caller
+owns commit/rollback. It is not a general Odoo upgrade tool: the hosted
+synthetic PostgreSQL schema test covers data preservation, collisions and
+transaction rollback, but a legacy addon registry upgrade and backup restore
+must still be accepted before use on an existing installation.

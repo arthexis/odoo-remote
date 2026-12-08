@@ -54,3 +54,7 @@ jobs:
             --db_host=db --db_user=odoo --db_password=disposable_ci_only \
             < tools/orm_concurrency_check.py 2>&1 | tee /tmp/lifecycle-concurrency.log
           grep -Fx CRM_CONCURRENCY_OK /tmp/lifecycle-concurrency.log
+          docker exec "$database" createdb -U odoo lifecycle_rename_ci
+          docker run --rm --network "$network" -e PGPASSWORD=disposable_ci_only \
+            -v "$GITHUB_WORKSPACE/tools:/ci-tools:ro" --entrypoint python3 \
+            odoo:16.0 /ci-tools/check_legacy_rename.py
