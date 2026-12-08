@@ -39,8 +39,10 @@ class ContractTests(unittest.TestCase):
             values = {"crm_lifecycle.retention_days": "10", "crm_lifecycle.batch_size": "2"}
             def sudo(self): return self
             def get_param(self, key): return self.values.get(key)
+        class Env(dict):
+            su = True
         class Lead:
-            env = {"ir.config_parameter": Params()}
+            env = Env({"ir.config_parameter": Params()})
             def _lifecycle_paid_stage(self): return types.SimpleNamespace(id=42)
             def search(self, domain, order, limit):
                 self.domain, self.limit = domain, limit
@@ -54,6 +56,12 @@ class ContractTests(unittest.TestCase):
         lead.limit = None
         self.assertEqual(model.CrmLead._cron_lifecycle_archive_paid(lead), 0)
         self.assertIsNone(lead.limit)
+
+    def test_cron_rejects_non_superuser(self):
+        model = load_model()
+        lead = types.SimpleNamespace(env=types.SimpleNamespace(su=False))
+        with self.assertRaises(model.AccessError):
+            model.CrmLead._cron_lifecycle_archive_paid(lead)
 
     def test_manifest_and_disabled_cron(self):
         import ast

@@ -115,3 +115,10 @@ class TestPaidArchive(TransactionCase):
                 "name": "Synthetic marker attempt",
                 "lifecycle_paid_archived": True,
             })
+
+    def test_cron_requires_superuser(self):
+        from odoo.exceptions import AccessError
+        lead = self._lead(40)
+        with self.assertRaises(AccessError):
+            self.Lead.with_user(self.env.ref("base.user_admin"))._cron_lifecycle_archive_paid()
+        self.assertTrue(lead.active)

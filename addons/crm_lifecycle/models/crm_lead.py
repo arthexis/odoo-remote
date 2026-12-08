@@ -81,6 +81,8 @@ class CrmLead(models.Model):
 
     @api.model
     def _cron_lifecycle_archive_paid(self):
+        if not self.env.su:
+            raise AccessError("The lifecycle job requires the configured superuser.")
         paid = self._lifecycle_paid_stage()
         if not paid:
             _logger.warning("Paid archive disabled: invalid or missing configured stage")
@@ -119,7 +121,7 @@ class CrmLead(models.Model):
                 continue
             closed_at = lead.date_closed
             # Do not use action_archive()/toggle_active(): they zero probability.
-            lead.sudo().write({"active": False, "lifecycle_paid_archived": True})
+            lead.write({"active": False, "lifecycle_paid_archived": True})
             # Native write resets date_closed on archive; preserve the sale date.
             if lead.date_closed != closed_at:
                 lead.write({"date_closed": closed_at})
