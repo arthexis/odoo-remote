@@ -1,0 +1,22 @@
+# CRM Lifecycle for Odoo 16
+
+The addon archives old paid opportunities without treating them as lost.
+Set `crm_lifecycle.paid_stage_id` to a global, folded, won stage. Missing or
+invalid stage configuration disables the job. Set `crm_lifecycle.retention_days`
+and `crm_lifecycle.batch_size` to positive integers (maximum 100000); absent
+values default to 30 and 100. Invalid values disable the job. Opportunities
+with pending activities are excluded and each candidate is locked and checked
+again before archive. Restoration clears the marker and preserves won status;
+normal loss handling remains native.
+
+The daily scheduled action is installed inactive. An administrator controls its
+interval and activation through Odoo's scheduled actions. Test configuration
+and backups before enabling it. This module does not infer payment from invoices.
+
+## Compatibility and licensing
+
+Licensed under MIT; see the repository LICENSE. On Odoo 16 the manifest
+uses the supported Other OSI approved licence value. Do not install alongside
+another addon overriding the same lifecycle without validating an offline
+migration and rollback. Site-specific upgrade mappings belong in the
+installation's private configuration and operating documentation.
