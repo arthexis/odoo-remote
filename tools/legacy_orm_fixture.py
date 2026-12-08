@@ -55,6 +55,15 @@ def snapshot(e, module):
     e.cr.execute('SELECT id,name,model,res_id FROM ir_model_data WHERE module=%s ORDER BY id', (module,))
     xmlids = [(i, name.replace(field, 'marker') if name == 'field_crm_lead__' + field else name, model_name, res_id)
               for i, name, model_name, res_id in e.cr.fetchall()]
+    if module == NEW:
+        # The current addon also extends mail.activity. Its new model alias
+        # is expected, but must point to the canonical model, not replace one
+        # of the legacy metadata rows.
+        extra = [row for row in xmlids if row[1] == 'model_mail_activity']
+        assert len(extra) == 1 and extra[0][2:] == ('ir.model', e.ref('mail.model_mail_activity').id)
+        xmlids.remove(extra[0])
+    else:
+        assert not any(row[1] == 'model_mail_activity' for row in xmlids)
     value = e['ir.config_parameter'].get_param(module + '.paid_stage_id')
     assert int(value) == leads[0].stage_id.id
     attachment = e['ir.attachment'].search([('name', '=', PREFIX + 'file')])
@@ -78,6 +87,12 @@ if 'env' in globals():
         snapshot(env, OLD)
     elif phase == 'upgraded':
         snapshot(env, NEW)
+        paid = env['crm.lead'].with_context(active_test=False).search([('name', '=', PREFIX + 'paid')])
+        closed = paid.date_closed
+        paid.action_unarchive()
+        assert paid.active and not paid.lifecycle_paid_archived and paid.probability == 100
+        assert paid.date_closed == closed
+        env.cr.rollback()
     elif phase == 'restored':
         assert env.cr.dbname == 'lifecycle_legacy_restore_ci'
         snapshot(env, OLD)
