@@ -70,9 +70,19 @@ class CrmLead(models.Model):
         if vals.get("active") is True:
             restored = self.filtered("lifecycle_paid_archived")
             if restored:
+                # Native unarchive may recompute date_closed to the current
+                # time. Preserve the original sale date only for a neutral
+                # restore, not an explicitly requested business transition.
+                closed_dates = {}
+                if not set(vals).intersection({'stage_id', 'probability', 'lost_reason_id', 'date_closed'}):
+                    closed_dates = {lead.id: lead.date_closed for lead in restored
+                                    if not lead.active and lead.stage_id.is_won and lead.probability == 100}
                 result = super(CrmLead, restored).write(
                     dict(vals, lifecycle_paid_archived=False)
                 )
+                for lead in restored:
+                    if lead.id in closed_dates and lead.date_closed != closed_dates[lead.id]:
+                        result = super(CrmLead, lead).write({'date_closed': closed_dates[lead.id]}) and result
                 remaining = self - restored
                 if remaining:
                     result = super(CrmLead, remaining).write(vals) and result
