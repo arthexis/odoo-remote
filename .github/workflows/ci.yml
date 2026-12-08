@@ -48,3 +48,9 @@ jobs:
             --test-enable --test-tags /crm_lifecycle --without-demo=all \
             --stop-after-init --http-interface=127.0.0.1 --log-level=test 2>&1 | tee /tmp/lifecycle-ci.log
           grep -Eq '0 failed, 0 error\(s\) of [1-9][0-9]* tests' /tmp/lifecycle-ci.log
+          docker run --rm -i --network "$network" -e HOST=db -e USER=odoo \
+            -e PASSWORD=disposable_ci_only -v "$GITHUB_WORKSPACE/addons:/mnt/extra-addons:ro" \
+            odoo:16.0 odoo shell -d lifecycle_ci --no-http \
+            --db_host=db --db_user=odoo --db_password=disposable_ci_only \
+            < tools/orm_concurrency_check.py 2>&1 | tee /tmp/lifecycle-concurrency.log
+          grep -Fx CRM_CONCURRENCY_OK /tmp/lifecycle-concurrency.log

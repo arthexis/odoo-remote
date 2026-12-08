@@ -33,8 +33,8 @@ configuration, external IDs and cron state atomically, and must be exercised
 against a disposable legacy Odoo database including failure and restore. This
 has not been implemented or validated; hold merge for migration acceptance.
 
-A lead row lock does not by itself prevent another transaction from creating a
-related activity, because activities use a polymorphic reference. Concurrent
-activity creation and archive require a shared locking protocol or another
-validated serialization strategy before the no-pending-activity guarantee can
-be accepted. Test concurrent workers and activity creation on PostgreSQL.
+Activity admission and reassignment use the same lead row lock as archival.
+A no-op row-version update makes stale PostgreSQL repeatable-read snapshots
+conflict instead of silently missing a newly committed activity. Restore a paid
+archived lead before admitting a new activity. Hosted acceptance exercises
+independent transactions; direct SQL that bypasses ORM is outside this contract.
