@@ -89,6 +89,20 @@ class CrmLead(models.Model):
                 return result
         return super().write(vals)
 
+    def toggle_active(self):
+        # Native toggle_active recomputes probabilities after write() and
+        # may therefore reset date_closed a second time. Keep the original
+        # date for restored paid wins, while leaving native loss paths alone.
+        closed_dates = {lead.id: lead.date_closed for lead in self
+                        if not lead.active and lead.lifecycle_paid_archived
+                        and lead.stage_id.is_won and lead.probability == 100}
+        result = super().toggle_active()
+        for lead in self:
+            if (lead.id in closed_dates and lead.active and lead.stage_id.is_won
+                    and lead.probability == 100 and lead.date_closed != closed_dates[lead.id]):
+                super(CrmLead, lead).write({'date_closed': closed_dates[lead.id]})
+        return result
+
     @api.model
     def _cron_lifecycle_archive_paid(self):
         if not self.env.su:
