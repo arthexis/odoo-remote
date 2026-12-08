@@ -6,11 +6,16 @@ import xmlrpc.client
 from urllib.parse import urlsplit
 
 READ_METHODS = frozenset({'read', 'search', 'search_read', 'search_count', 'fields_get'})
+PROBE_METHOD = 'check_access_rights'
+PROBE_OPERATIONS = frozenset({'read', 'create', 'write', 'unlink'})
 MAX_RESPONSE = 2 * 1024 * 1024
 
 
 class TransportError(Exception):
     """An operation failed; details are deliberately withheld."""
+    def __init__(self, message, code="transport_unavailable"):
+        super().__init__(message)
+        self.code = code
 
 
 class Client:
@@ -32,7 +37,7 @@ class Client:
                 raise ValueError
             pairs = frozenset(tuple(pair) for pair in allowlist)
             if not pairs or any(len(p) != 2 or not isinstance(p[0], str) or not p[0]
-                                or p[1] not in READ_METHODS for p in pairs):
+                                or p[1] not in READ_METHODS | {PROBE_METHOD} for p in pairs):
                 raise ValueError
         except (TypeError, ValueError):
             raise ValueError('Invalid transport configuration') from None
@@ -52,28 +57,54 @@ class Client:
                 raise TransportError('Request failed')
             body = response.read(MAX_RESPONSE + 1)
             if len(body) > MAX_RESPONSE:
-                raise TransportError('Request failed')
+                raise TransportError('Request failed', 'response_too_large')
             values, _ = xmlrpc.client.loads(body)
             if len(values) != 1:
                 raise TransportError('Request failed')
             return values[0]
+        except TransportError:
+            raise
+        except xmlrpc.client.Fault as exc:
+            fault = exc.faultString if isinstance(exc.faultString, str) else ""
+            code = ('access_denied' if 'AccessError' in fault or 'AccessDenied' in fault
+                    else 'model_unavailable' if 'KeyError:' in fault or ("Object " in fault and "doesn't exist" in fault)
+                    else 'transport_unavailable')
+            raise TransportError('Request failed', code) from None
+        except (ValueError, xmlrpc.client.ResponseError):
+            raise TransportError('Request failed', 'invalid_response') from None
         except Exception:
             raise TransportError('Request failed') from None
         finally:
             if connection is not None:
                 connection.close()
 
+    def _authenticate(self, username, password):
+        if not isinstance(username, str) or not username or not isinstance(password, str) or not password:
+            raise TransportError('Request denied', 'credential_unavailable')
+        uid = self._rpc('common', 'authenticate', (self.database, username, password, {}))
+        if isinstance(uid, bool) or not isinstance(uid, int) or uid <= 0:
+            raise TransportError('Authentication failed', 'authentication_failed')
+        return uid
+
+    def check(self, username, password):
+        version = self._rpc('common', 'version', ())
+        if not isinstance(version, dict) or not version.get('server_version'):
+            raise TransportError('Request failed', 'invalid_response')
+        self._authenticate(username, password)
+        return True
+
     def call(self, username, password, model, method, args=None, kwargs=None):
         if (not isinstance(model, str) or not isinstance(method, str)
                 or (model, method) not in self.allowlist
                 or (args is not None and not isinstance(args, (list, tuple)))
                 or (kwargs is not None and not isinstance(kwargs, dict))):
-            raise TransportError('Request denied')
-        if not isinstance(username, str) or not username or not isinstance(password, str) or not password:
-            raise TransportError('Request denied')
-        uid = self._rpc('common', 'authenticate', (self.database, username, password, {}))
-        if isinstance(uid, bool) or not isinstance(uid, int) or uid <= 0:
-            raise TransportError('Authentication failed')
+            raise TransportError('Request denied', 'access_denied')
+        if method == PROBE_METHOD and (not isinstance(args, (list, tuple)) or len(args) != 1
+                or not isinstance(args[0], str) or args[0] not in PROBE_OPERATIONS
+                or not isinstance(kwargs, dict) or set(kwargs) != {'raise_exception'}
+                or kwargs['raise_exception'] is not False):
+            raise TransportError('Request denied', 'access_denied')
+        uid = self._authenticate(username, password)
         return self._rpc('object', 'execute_kw', (self.database, uid, password, model, method,
                                                    args if args is not None else [],
                                                    kwargs if kwargs is not None else {}))
