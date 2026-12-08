@@ -47,3 +47,18 @@ bounded ID-keyset pagination and fails rather than silently truncating a result.
 ambiguous matches. Results obey the caller's Odoo access rules and are not a
 transactional catalog snapshot or a guarantee of uniqueness across hidden or
 inactive records. No product, price or quotation mutation is implemented here.
+
+## Offline quotation line planning
+
+`odoo_https.quotation` builds a deterministic, immutable plan from explicit
+variant, unit, tax IDs, quantities, stored unit prices and section headings.
+It produces Odoo command values only; it never connects to Odoo or writes.
+Prices must already conform to the caller-specified decimal precision.
+Supported semantics are tax-exclusive prices, no discounts, per-line
+HALF_UP currency rounding and independently supplied expected line taxes.
+The verifier checks the complete ordered header/line snapshot, including
+exact tax sets, repeated variants, section positions, quantities, prices,
+and totals. Missing or malformed data is unavailable, not verified.
+Only bounded IEEE-754 noise at the currency boundary is tolerated.
+The caller is responsible for snapshot consistency, authorization,
+tax policy, and all writes. No retries or persistence guarantees.
