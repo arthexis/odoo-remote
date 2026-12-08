@@ -48,6 +48,14 @@ class Adapters(unittest.TestCase):
             mcp_reader(self.client, self.credentials)('example.record', [], ['id'], 1)
         self.assertEqual(str(exc.exception), 'odoo_access_denied')
 
+    def test_existing_consumer_error_type(self):
+        class ExistingFailure(Exception):
+            pass
+        self.client.call.side_effect = TransportError('opaque', 'authentication_failed')
+        reader = mcp_reader(self.client, self.credentials, error_factory=ExistingFailure)
+        with self.assertRaisesRegex(ExistingFailure, '^odoo_authentication_failed$'):
+            reader('example.record', [], ['id'], 1)
+
     def test_connection_probe(self):
         client = Client('https://example.invalid', 'synthetic', [('example.record', 'read')])
         client._rpc = Mock(side_effect=[{'server_version': '16.0'}, 7])

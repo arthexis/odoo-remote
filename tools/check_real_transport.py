@@ -7,6 +7,7 @@ from pathlib import Path
 import ssl
 import subprocess
 import tempfile
+import sys
 import threading
 import time
 from odoo_https.client import Client, TransportError
@@ -72,7 +73,24 @@ def run():
             else:
                 raise AssertionError('mutation accepted')
             assert client.call(*admin('crm.lead'), 'crm.lead', 'search_read', [[['id','=',records[0]['id']]]], {'fields':['name']})[0]['name'] == records[0]['name']
-            print('ODOO_HTTPS_MCP_ACCEPTANCE_OK')
+            config = {'url': f'https://localhost:{server.server_port}', 'database': 'transport_ci',
+                      'username': admin(None)[0], 'password': admin(None)[1],
+                      'allowlist': [['crm.lead', 'search_read'], ['res.users', 'check_access_rights']],
+                      'probe_models': ['res.users'], 'timeout': 5}
+            def cli(*args, cfg=config):
+                return subprocess.run([sys.executable, '-m', 'odoo_https.domain', *args],
+                                      input=json.dumps(cfg), text=True, capture_output=True, timeout=30)
+            query = cli('--model', 'crm.lead', '--domain', json.dumps([['id','=',records[0]['id']]]),
+                        '--fields', 'id,name', '--limit', '1', '--offset', '0', '--order', 'id')
+            assert query.returncode == 0 and json.loads(query.stdout) == records, 'CLI domain contract failed'
+            rights = cli('--crm-check')
+            assert rights.returncode == 0 and json.loads(rights.stdout)['rights']['res.users']['write'] is True
+            assert cli('--check').returncode == 0
+            denied = cli('--model', 'forbidden.model')
+            assert denied.returncode == 1 and denied.stderr.strip() == 'odoo-domain: access_denied'
+            bad_auth = cli('--check', cfg=dict(config, password='deliberately-wrong'))
+            assert bad_auth.returncode == 1 and bad_auth.stderr.strip() == 'odoo-domain: authentication_failed'
+            print('ODOO_HTTPS_CLI_MCP_ACCEPTANCE_OK')
         finally:
             server.shutdown()
             server.server_close()

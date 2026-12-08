@@ -41,7 +41,8 @@ def permission_probe(client, credentials, models, operations=('read', 'create', 
     return {'read_only': True, 'rights': rights}
 
 
-def mcp_reader(client, credentials, *, inactive_models=(), max_message=2*1024*1024):
+def mcp_reader(client, credentials, *, inactive_models=(), max_message=2*1024*1024,
+               error_factory=ToolFailure):
     """Supply the existing read-callback signature; caller owns tool schemas and policy."""
     if type(max_message) is not int or not 1 <= max_message <= 2*1024*1024:
         raise ValueError('Invalid result bound')
@@ -51,12 +52,12 @@ def mcp_reader(client, credentials, *, inactive_models=(), max_message=2*1024*10
                                  offset, order, inactive_models=inactive_models)
             raw = json.dumps(result, ensure_ascii=False, allow_nan=False, default=str)
         except TransportError as exc:
-            raise ToolFailure(MCP_ERRORS.get(exc.code, 'odoo_read_unavailable')) from None
+            raise error_factory(MCP_ERRORS.get(exc.code, 'odoo_read_unavailable')) from None
         except (ValueError, TypeError):
-            raise ToolFailure('invalid_odoo_response') from None
+            raise error_factory('invalid_odoo_response') from None
         except Exception:
-            raise ToolFailure('odoo_read_unavailable') from None
+            raise error_factory('odoo_read_unavailable') from None
         if len(raw.encode('utf-8')) > max_message:
-            raise ToolFailure('odoo_response_too_large_reduce_limit')
+            raise error_factory('odoo_response_too_large_reduce_limit')
         return {'content': [{'type': 'text', 'text': raw}]}
     return read
