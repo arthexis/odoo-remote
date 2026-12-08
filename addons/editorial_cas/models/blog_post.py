@@ -54,8 +54,8 @@ class BlogPost(models.Model):
         # read() serializes relational and date fields in RPC-compatible form.
         metadata = self.read(list(_METADATA))[0]
         metadata['tag_ids'] = sorted(metadata['tag_ids'])
-        # Odoo 16 stores translated content as JSONB. Reject existing
-        # translations rather than implicitly re-mapping or erasing them.
+        # Odoo 16 stores translations in JSONB. Inspect all stored values;
+        # the source-only snapshot separately rejects translated records.
         self.env.cr.execute(
             'SELECT content, to_jsonb(blog_post), write_date FROM blog_post WHERE id=%s',
             [self.id])

@@ -73,5 +73,6 @@ jobs:
             --db_host=db --db_user=odoo --db_password=disposable_ci_only \
             < tools/check_editorial_concurrency.py 2>&1 | tee /tmp/editorial-concurrency.log
           grep -Fx EDITORIAL_CAS_CONCURRENCY_OK /tmp/editorial-concurrency.log
+          grep -Fx EDITORIAL_TRANSLATION_CONCURRENCY_OK /tmp/editorial-concurrency.log
       - name: Test HTTPS, CLI and MCP against real Odoo 16
         run: bash tools/ci_transport_odoo.sh
