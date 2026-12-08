@@ -80,3 +80,22 @@ and totals. Missing or malformed data is unavailable, not verified.
 Only bounded IEEE-754 noise at the currency boundary is tolerated.
 The caller is responsible for snapshot consistency, authorization,
 tax policy, and all writes. No retries or persistence guarantees.
+
+### Request identity primitives
+
+The offline idempotency module validates a canonical non-nil UUID and a
+server-owned operation and principal scope, hashes a bounded canonical
+JSON object, and derives a signed PostgreSQL advisory lock key. Versioned
+hash domains are stable protocol identifiers. Floats, non-string object
+keys, invalid Unicode, excessive nesting and oversized payloads are rejected.
+Business normalization (including monetary values as canonical strings)
+belongs to the caller.
+
+This is not an exactly-once executor or a durable receipt store. A server
+must enforce the full unique operation/principal/request identity, bind the
+digest to the normalized authorized payload, atomically commit creation
+and receipt, and recheck access to the target on replay/status. Advisory
+lock collisions are not identity collisions. In PostgreSQL repeatable-read
+transactions an earlier snapshot may not see a concurrent receipt after
+lock acquisition; a uniqueness conflict must roll back the operation and
+reconciliation must use a fresh transaction. No automatic mutation retries.
