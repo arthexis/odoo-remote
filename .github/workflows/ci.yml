@@ -36,11 +36,11 @@ jobs:
             --tmpfs /var/lib/postgresql/data:rw,size=1g \
             -e POSTGRES_USER=odoo -e POSTGRES_PASSWORD=disposable_ci_only \
             -e POSTGRES_DB=postgres postgres:15-alpine
-          for attempt in $(seq 1 60); do
-            if docker exec "$database" pg_isready -U odoo -d postgres >/dev/null 2>&1; then break; fi
+          for attempt in $(seq 1 120); do
+            if docker exec "$database" pg_isready -h 127.0.0.1 -U odoo -d postgres >/dev/null 2>&1; then break; fi
             sleep 1
           done
-          docker exec "$database" pg_isready -U odoo -d postgres
+          docker exec "$database" pg_isready -h 127.0.0.1 -U odoo -d postgres || { docker logs "$database"; exit 1; }
           docker run --rm --network "$network" -e HOST=db -e USER=odoo \
             -e PASSWORD=disposable_ci_only -v "$GITHUB_WORKSPACE/addons:/mnt/extra-addons:ro" \
             odoo:16.0 odoo -d lifecycle_ci -i crm_lifecycle \
@@ -54,7 +54,8 @@ jobs:
             --db_host=db --db_user=odoo --db_password=disposable_ci_only \
             < tools/orm_concurrency_check.py 2>&1 | tee /tmp/lifecycle-concurrency.log
           grep -Fx CRM_CONCURRENCY_OK /tmp/lifecycle-concurrency.log
-          docker exec "$database" createdb -U odoo lifecycle_rename_ci
+          docker exec "$database" createdb -h 127.0.0.1 -U odoo lifecycle_rename_ci
           docker run --rm --network "$network" -e PGPASSWORD=disposable_ci_only \
             -v "$GITHUB_WORKSPACE/tools:/ci-tools:ro" --entrypoint python3 \
             odoo:16.0 /ci-tools/check_legacy_rename.py
+          bash tools/ci_legacy_upgrade.sh "$network" "$database"
