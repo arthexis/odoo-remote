@@ -41,7 +41,7 @@ class BlogPost(models.Model):
         row.check_access_rule('write')
         return row
 
-    def _editorial_cas_snapshot(self):
+    def _editorial_cas_state(self):
         self.ensure_one()
         self.flush_recordset()
         self.invalidate_recordset()
@@ -63,18 +63,27 @@ class BlogPost(models.Model):
         if not result:
             raise UserError(_('Editorial record unavailable.'))
         stored, raw, stamp = result
-        if not isinstance(stored, dict) or set(stored) != {'en_US'}:
+        if (not isinstance(stored, dict) or 'en_US' not in stored
+                or not all(isinstance(v, str) for v in stored.values())):
             raise UserError(_('Translated or unavailable content is unsupported.'))
         metadata['stored'] = {k: raw[k] for k in _METADATA if k in raw}
         if stored['en_US'] != self.content:
             raise UserError(_('Editorial source content mismatch.'))
         if metadata['is_published'] is not False:
             raise UserError(_('Editorial record must be unpublished.'))
-        return {'post_id': self.id,
+        revision = {'post_id': self.id,
                 'write_date': stamp.isoformat(sep=' ', timespec='microseconds'),
                 'content_sha256': _digest(self.content or ''),
                 'metadata_sha256': _digest(json.dumps(metadata, sort_keys=True,
                                                       ensure_ascii=False))}
+        return revision, stored
+
+    def _editorial_cas_snapshot(self):
+        revision, stored = self._editorial_cas_state()
+        if set(stored) != {'en_US'}:
+            raise UserError(_('Translated or unavailable content is unsupported.'))
+        return revision
+
 
     @api.model
     def editorial_cas_revision(self, post_id):
