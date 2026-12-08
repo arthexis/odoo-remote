@@ -1,0 +1,70 @@
+"""Minimal read-only XML-RPC client with no stored credentials."""
+import http.client
+import math
+import ssl
+import xmlrpc.client
+from urllib.parse import urlsplit
+
+READ_METHODS = frozenset({'read', 'search', 'search_read', 'search_count', 'fields_get'})
+MAX_RESPONSE = 2 * 1024 * 1024
+
+
+class TransportError(Exception):
+    """An operation failed; details are deliberately withheld."""
+
+
+class Client:
+    def __init__(self, url, database, allowlist, timeout=10):
+        try:
+            parts = urlsplit(url)
+            port = parts.port
+            if (parts.scheme != 'https' or not parts.hostname or parts.username is not None
+                    or parts.password is not None or parts.path not in ('', '/')
+                    or parts.query or parts.fragment or not database
+                    or not isinstance(timeout, (int, float)) or isinstance(timeout, bool)
+                    or not math.isfinite(timeout) or not 0 < timeout <= 60):
+                raise ValueError
+            pairs = frozenset(tuple(pair) for pair in allowlist)
+            if not pairs or any(len(p) != 2 or not isinstance(p[0], str) or not p[0]
+                                or p[1] not in READ_METHODS for p in pairs):
+                raise ValueError
+        except (TypeError, ValueError):
+            raise ValueError('Invalid transport configuration') from None
+        self.host, self.port = parts.hostname, port or 443
+        self.database, self.allowlist, self.timeout = database, pairs, timeout
+
+    def _rpc(self, endpoint, method, args):
+        connection = None
+        try:
+            payload = xmlrpc.client.dumps(args, methodname=method, allow_none=True).encode('utf-8')
+            connection = http.client.HTTPSConnection(self.host, self.port, timeout=self.timeout,
+                                                    context=ssl.create_default_context())
+            connection.request('POST', '/xmlrpc/2/' + endpoint, body=payload,
+                               headers={'Content-Type': 'text/xml'})
+            response = connection.getresponse()
+            if response.status != 200:
+                raise TransportError('Request failed')
+            body = response.read(MAX_RESPONSE + 1)
+            if len(body) > MAX_RESPONSE:
+                raise TransportError('Request failed')
+            values, _ = xmlrpc.client.loads(body)
+            if len(values) != 1:
+                raise TransportError('Request failed')
+            return values[0]
+        except Exception:
+            raise TransportError('Request failed') from None
+        finally:
+            if connection is not None:
+                connection.close()
+
+    def call(self, username, password, model, method, args=None, kwargs=None):
+        if (model, method) not in self.allowlist:
+            raise TransportError('Request denied')
+        if not isinstance(username, str) or not username or not isinstance(password, str) or not password:
+            raise TransportError('Request denied')
+        uid = self._rpc('common', 'authenticate', (self.database, username, password, {}))
+        if isinstance(uid, bool) or not isinstance(uid, int) or uid <= 0:
+            raise TransportError('Authentication failed')
+        return self._rpc('object', 'execute_kw', (self.database, uid, password, model, method,
+                                                   args if args is not None else [],
+                                                   kwargs if kwargs is not None else {}))
