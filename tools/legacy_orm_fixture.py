@@ -50,6 +50,11 @@ def snapshot(e, module):
     cron = e.ref(module + '.cron_archive_paid')
     assert cron.active and cron.interval_number == 3 and cron.interval_type == 'days'
     assert cron.code == 'model.' + ('_old_cron' if module == OLD else '_cron_lifecycle_archive_paid') + '()'
+    assert e.ref(module + '.model_crm_lead').id == e.ref('crm.model_crm_lead').id
+    assert e.ref(module + '.cron_archive_paid_ir_actions_server').id == cron.ir_actions_server_id.id
+    e.cr.execute('SELECT id,name,model,res_id FROM ir_model_data WHERE module=%s ORDER BY id', (module,))
+    xmlids = [(i, name.replace(field, 'marker') if name == 'field_crm_lead__' + field else name, model_name, res_id)
+              for i, name, model_name, res_id in e.cr.fetchall()]
     value = e['ir.config_parameter'].get_param(module + '.paid_stage_id')
     assert int(value) == leads[0].stage_id.id
     attachment = e['ir.attachment'].search([('name', '=', PREFIX + 'file')])
@@ -57,7 +62,7 @@ def snapshot(e, module):
     assert base64.b64decode(attachment.datas) == b'synthetic backup fixture'
     data = {'module_id': mod.id, 'field_id': field_meta.id, 'cron_id': cron.id,
             'action_id': cron.ir_actions_server_id.id, 'nextcall': str(cron.nextcall),
-            'stage_id': int(value), 'attachment_id': attachment.id,
+            'stage_id': int(value), 'xmlids': xmlids, 'attachment_id': attachment.id,
             'attachment_checksum': attachment.checksum,
             'records': [(l.id, l.name, l.active, bool(l[field]), l.probability,
                          l.stage_id.id, str(l.date_closed)) for l in leads]}
