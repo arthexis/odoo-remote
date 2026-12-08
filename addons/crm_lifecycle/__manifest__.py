@@ -1,5 +1,5 @@
 {
-    "name": "CRM Lifecycle CRM Lifecycle",
+    "name": "CRM Lifecycle",
     "version": "16.0.1.0.0",
     "category": "Sales/CRM",
     "summary": "Archive completed paid opportunities without treating them as lost",
