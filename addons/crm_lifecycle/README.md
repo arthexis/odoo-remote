@@ -30,8 +30,7 @@ cron and record-count inventory. Repeated planning does not modify inventory.
 Rollback requires a verified offline database and addon backup. A real rename
 must additionally preserve ORM metadata, references, field values, access rules,
 configuration, external IDs and cron state atomically, and must be exercised
-against a disposable legacy Odoo database including failure and restore. This
-has not been implemented or validated; hold merge for migration acceptance.
+against a disposable legacy Odoo database including failure and restore. The narrow offline rename and installed synthetic addon fixture below cover this supported case; arbitrary third-party extensions require separate acceptance.
 
 Activity admission and reassignment use the same lead row lock as archival.
 A no-op row-version update makes stale PostgreSQL repeatable-read snapshots
@@ -44,4 +43,4 @@ explicit mapping and uses transactional DDL and metadata updates. Its caller
 owns commit/rollback. It is not a general Odoo upgrade tool: the hosted
 synthetic PostgreSQL schema test covers data preservation, collisions and
 transaction rollback, but a legacy addon registry upgrade and backup restore
-must still be accepted before use on an existing installation.
+must be verified by the hosted installed-addon acceptance harness. Production migrations additionally require site-specific review, a verified offline backup and maintenance approval.

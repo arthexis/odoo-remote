@@ -59,3 +59,5 @@ jobs:
             -v "$GITHUB_WORKSPACE/tools:/ci-tools:ro" --entrypoint python3 \
             odoo:16.0 /ci-tools/check_legacy_rename.py
           bash tools/ci_legacy_upgrade.sh "$network" "$database"
+      - name: Test HTTPS, CLI and MCP against real Odoo 16
+        run: bash tools/ci_transport_odoo.sh
