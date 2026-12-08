@@ -20,9 +20,15 @@ class Client:
             port = parts.port
             if (parts.scheme != 'https' or not parts.hostname or parts.username is not None
                     or parts.password is not None or parts.path not in ('', '/')
-                    or parts.query or parts.fragment or not database
+                    or parts.query or parts.fragment
+                    or not isinstance(database, str) or not database
+                    or port == 0
                     or not isinstance(timeout, (int, float)) or isinstance(timeout, bool)
                     or not math.isfinite(timeout) or not 0 < timeout <= 60):
+                raise ValueError
+            if not isinstance(allowlist, (list, tuple)) or any(
+                    not isinstance(pair, (list, tuple)) or len(pair) != 2
+                    for pair in allowlist):
                 raise ValueError
             pairs = frozenset(tuple(pair) for pair in allowlist)
             if not pairs or any(len(p) != 2 or not isinstance(p[0], str) or not p[0]
@@ -58,7 +64,10 @@ class Client:
                 connection.close()
 
     def call(self, username, password, model, method, args=None, kwargs=None):
-        if (model, method) not in self.allowlist:
+        if (not isinstance(model, str) or not isinstance(method, str)
+                or (model, method) not in self.allowlist
+                or (args is not None and not isinstance(args, (list, tuple)))
+                or (kwargs is not None and not isinstance(kwargs, dict))):
             raise TransportError('Request denied')
         if not isinstance(username, str) or not username or not isinstance(password, str) or not password:
             raise TransportError('Request denied')
