@@ -1,0 +1,15 @@
+<odoo>
+  <record id="module_category_vehicle" model="ir.module.category">
+    <field name="name">Customer Vehicles</field>
+  </record>
+  <record id="group_vehicle_user" model="res.groups">
+    <field name="name">Vehicle Reader</field>
+    <field name="category_id" ref="module_category_vehicle"/>
+    <field name="implied_ids" eval="[(4, ref('base.group_user'))]"/>
+  </record>
+  <record id="group_vehicle_manager" model="res.groups">
+    <field name="name">Vehicle Manager</field>
+    <field name="category_id" ref="module_category_vehicle"/>
+    <field name="implied_ids" eval="[(4, ref('group_vehicle_user'))]"/>
+  </record>
+</odoo>
