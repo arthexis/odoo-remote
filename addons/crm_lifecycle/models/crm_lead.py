@@ -2,6 +2,7 @@ import logging
 from datetime import timedelta
 
 from odoo import api, fields, models
+from odoo.exceptions import AccessError
 
 _logger = logging.getLogger(__name__)
 _PAID_STAGE_KEY = "crm_lifecycle.paid_stage_id"
@@ -56,6 +57,8 @@ class CrmLead(models.Model):
             return super(CrmLead, remaining)._handle_won_lost(vals)
 
     def write(self, vals):
+        if "lifecycle_paid_archived" in vals and not self.env.su:
+            raise AccessError("The paid archive marker is managed by the lifecycle job.")
         # A manually restored paid archive is again an ordinary active lead.
         # Split mixed batches so regular lost opportunities keep native behavior.
         if vals.get("active") is True:
@@ -110,7 +113,7 @@ class CrmLead(models.Model):
                 continue
             closed_at = lead.date_closed
             # Do not use action_archive()/toggle_active(): they zero probability.
-            lead.write({"active": False, "lifecycle_paid_archived": True})
+            lead.sudo().write({"active": False, "lifecycle_paid_archived": True})
             # Native write resets date_closed on archive; preserve the sale date.
             if lead.date_closed != closed_at:
                 lead.write({"date_closed": closed_at})

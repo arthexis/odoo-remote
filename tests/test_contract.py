@@ -15,9 +15,11 @@ def load_model():
     odoo.fields = types.SimpleNamespace(Boolean=lambda **kwargs: None,
                                         Datetime=types.SimpleNamespace(now=lambda: datetime(2026, 1, 31)))
     odoo.models = types.SimpleNamespace(Model=object)
+    exceptions = types.ModuleType("odoo.exceptions")
+    exceptions.AccessError = type("AccessError", (Exception,), {})
     spec = importlib.util.spec_from_file_location("lifecycle_model", ROOT / "addons/crm_lifecycle/models/crm_lead.py")
     module = importlib.util.module_from_spec(spec)
-    with patch.dict(sys.modules, {"odoo": odoo}):
+    with patch.dict(sys.modules, {"odoo": odoo, "odoo.exceptions": exceptions}):
         spec.loader.exec_module(module)
     return module
 

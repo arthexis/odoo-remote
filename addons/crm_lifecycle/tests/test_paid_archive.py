@@ -83,3 +83,30 @@ class TestPaidArchive(TransactionCase):
         params.set_param("crm_lifecycle.batch_size", "invalid")
         self.assertEqual(self.Lead._cron_lifecycle_archive_paid(), 0)
         self.assertEqual(sum(not lead.active for lead in (first, second)), 1)
+
+    def test_mixed_restore_and_stage_transition(self):
+        paid = self._lead(40)
+        lost = self._lead(40, self.other)
+        lost.action_set_lost()
+        closed = paid.date_closed
+        self.assertEqual(self.Lead._cron_lifecycle_archive_paid(), 1)
+        (paid | lost).action_unarchive()
+        self.assertTrue(paid.active and lost.active)
+        self.assertFalse(paid.lifecycle_paid_archived or lost.lifecycle_paid_archived)
+        self.assertEqual(paid.probability, 100)
+        self.assertEqual(paid.date_closed, closed)
+        self.assertEqual(lost.probability, 0)
+        paid.write({"stage_id": self.other.id})
+        self.assertEqual(paid.stage_id, self.other)
+        self.assertEqual(paid.date_closed, closed)
+        self.assertFalse(paid.lifecycle_paid_archived)
+
+    def test_marker_rejects_non_superuser_write(self):
+        from odoo.exceptions import AccessError
+        lead = self._lead(40)
+        # The superuser bypass flag, not UI readonly, protects direct RPC writes.
+        with self.assertRaises(AccessError):
+            lead.with_user(self.env.ref("base.user_admin")).write(
+                {"lifecycle_paid_archived": True}
+            )
+        self.assertFalse(lead.lifecycle_paid_archived)
