@@ -1,0 +1,51 @@
+<odoo>
+  <record id="vehicle_tree" model="ir.ui.view">
+    <field name="name">customer.vehicle.tree</field>
+    <field name="model">customer.vehicle</field>
+    <field name="arch" type="xml">
+      <tree>
+        <field name="partner_id"/>
+        <field name="brand"/>
+        <field name="model"/>
+        <field name="model_year"/>
+        <field name="vin"/>
+        <field name="company_id" groups="base.group_multi_company"/>
+      </tree>
+    </field>
+  </record>
+  <record id="vehicle_form" model="ir.ui.view">
+    <field name="name">customer.vehicle.form</field>
+    <field name="model">customer.vehicle</field>
+    <field name="arch" type="xml">
+      <form><sheet><group>
+        <field name="partner_id"/>
+        <field name="company_id" groups="base.group_multi_company"/>
+        <field name="brand"/>
+        <field name="model"/>
+        <field name="model_year"/>
+        <field name="vin"/>
+        <field name="active"/>
+      </group></sheet></form>
+    </field>
+  </record>
+  <record id="vehicle_search" model="ir.ui.view">
+    <field name="name">customer.vehicle.search</field>
+    <field name="model">customer.vehicle</field>
+    <field name="arch" type="xml">
+      <search>
+        <field name="partner_id"/>
+        <field name="vin"/>
+        <field name="brand"/>
+        <field name="model"/>
+        <filter name="archived" string="Archived" domain="[('active','=',False)]"/>
+      </search>
+    </field>
+  </record>
+  <record id="vehicle_action" model="ir.actions.act_window">
+    <field name="name">Customer Vehicles</field>
+    <field name="res_model">customer.vehicle</field>
+    <field name="view_mode">tree,form</field>
+  </record>
+  <menuitem id="vehicle_menu" name="Vehicles" action="vehicle_action"
+            groups="customer_vehicle.group_vehicle_user" sequence="60"/>
+</odoo>
