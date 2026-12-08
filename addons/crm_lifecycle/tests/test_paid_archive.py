@@ -88,6 +88,10 @@ class TestPaidArchive(TransactionCase):
         paid = self._lead(40)
         lost = self._lead(40, self.other)
         lost.action_set_lost()
+        native = self._lead(40, self.other)
+        native.action_set_lost()
+        native.action_unarchive()
+        native_probability = native.probability
         closed = paid.date_closed
         self.assertEqual(self.Lead._cron_lifecycle_archive_paid(), 1)
         (paid | lost).action_unarchive()
@@ -95,7 +99,7 @@ class TestPaidArchive(TransactionCase):
         self.assertFalse(paid.lifecycle_paid_archived or lost.lifecycle_paid_archived)
         self.assertEqual(paid.probability, 100)
         self.assertEqual(paid.date_closed, closed)
-        self.assertEqual(lost.probability, 0)
+        self.assertEqual(lost.probability, native_probability)
         paid.write({"stage_id": self.other.id})
         self.assertEqual(paid.stage_id, self.other)
         self.assertEqual(paid.date_closed, closed)
