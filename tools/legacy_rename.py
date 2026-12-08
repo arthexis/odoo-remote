@@ -82,8 +82,18 @@ def rename(cr, mapping):
                       (m.old_module, 'field_crm_lead__' + m.old_field, 'ir.model.fields', field_id))
     cron_xml, cron_id = _one(cr, 'SELECT id, res_id FROM ir_model_data WHERE module=%s AND name=%s AND model=%s',
                             (m.old_module, 'cron_archive_paid', 'ir.cron'))
-    _absent(cr, 'SELECT id FROM ir_model_data WHERE module=%s AND id NOT IN (%s,%s)',
-            (m.old_module, field_xml, cron_xml))
+    # Odoo creates a module-local alias for inherited model metadata on install.
+    # Admit only the alias that resolves to the same canonical CRM model.
+    cr.execute('SELECT id,name,model,res_id FROM ir_model_data WHERE module=%s AND id NOT IN (%s,%s)',
+               (m.old_module, field_xml, cron_xml))
+    aliases = cr.fetchall()
+    for _, name, model, res_id in aliases:
+        if (name, model) != ('model_crm_lead', 'ir.model'):
+            raise ValueError('Unsupported additional source metadata')
+        canonical, = _one(cr, 'SELECT res_id FROM ir_model_data WHERE module=%s AND name=%s AND model=%s',
+                          ('crm', 'model_crm_lead', 'ir.model'))
+        if canonical != res_id:
+            raise ValueError('Inherited model alias does not match canonical model')
     _absent(cr, 'SELECT id FROM ir_model_data WHERE model=%s AND res_id=%s AND id<>%s',
             ('ir.model.fields', field_id, field_xml))
     action_id, active, interval, unit = _one(cr, 'SELECT ir_actions_server_id,active,interval_number,interval_type FROM ir_cron WHERE id=%s', (cron_id,))
@@ -96,6 +106,8 @@ def rename(cr, mapping):
     cr.execute('UPDATE ir_model_data SET module=%s,name=%s WHERE id=%s',
                (m.new_module, 'field_crm_lead__' + m.new_field, field_xml))
     cr.execute('UPDATE ir_model_data SET module=%s WHERE id=%s', (m.new_module, cron_xml))
+    for alias_id, _, _, _ in aliases:
+        cr.execute('UPDATE ir_model_data SET module=%s WHERE id=%s', (m.new_module, alias_id))
     cr.execute('UPDATE ir_config_parameter SET key=%s WHERE id=%s', (m.new_parameter, parameter_id))
     cr.execute('UPDATE ir_act_server SET code=%s WHERE id=%s', ('model.' + m.new_method + '()', action_id))
     return {'module_id': module_id, 'field_id': field_id, 'cron_id': cron_id,

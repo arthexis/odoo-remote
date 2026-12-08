@@ -13,6 +13,8 @@ if __name__ == '__main__':
     try:
         with conn:
             with conn.cursor() as cr:
+                cr.execute('SELECT name,model,res_id FROM ir_model_data WHERE module=%s ORDER BY name', (M.old_module,))
+                print('LEGACY_GENERATED_METADATA', cr.fetchall(), flush=True)
                 rename(cr, M)
         print('INSTALLED_RENAME_COMMITTED')
     finally:
