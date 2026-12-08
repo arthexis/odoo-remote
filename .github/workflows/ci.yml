@@ -60,5 +60,18 @@ jobs:
             -v "$GITHUB_WORKSPACE/tools:/ci-tools:ro" --entrypoint python3 \
             odoo:16.0 /ci-tools/check_legacy_rename.py
           bash tools/ci_legacy_upgrade.sh "$network" "$database"
+          docker run --rm --network "$network" -e HOST=db -e USER=odoo \
+            -e PASSWORD=disposable_ci_only -v "$GITHUB_WORKSPACE/addons:/mnt/extra-addons:ro" \
+            odoo:16.0 odoo -d editorial_ci -i editorial_cas \
+            --db_host=db --db_user=odoo --db_password=disposable_ci_only \
+            --test-enable --test-tags /editorial_cas --without-demo=all \
+            --stop-after-init --http-interface=127.0.0.1 --log-level=test 2>&1 | tee /tmp/editorial-ci.log
+          grep -Eq '0 failed, 0 error\(s\) of [1-9][0-9]* tests' /tmp/editorial-ci.log
+          docker run --rm -i --network "$network" -e HOST=db -e USER=odoo \
+            -e PASSWORD=disposable_ci_only -v "$GITHUB_WORKSPACE/addons:/mnt/extra-addons:ro" \
+            odoo:16.0 odoo shell -d editorial_ci --no-http \
+            --db_host=db --db_user=odoo --db_password=disposable_ci_only \
+            < tools/check_editorial_concurrency.py 2>&1 | tee /tmp/editorial-concurrency.log
+          grep -Fx EDITORIAL_CAS_CONCURRENCY_OK /tmp/editorial-concurrency.log
       - name: Test HTTPS, CLI and MCP against real Odoo 16
         run: bash tools/ci_transport_odoo.sh
