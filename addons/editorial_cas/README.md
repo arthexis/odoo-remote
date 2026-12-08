@@ -37,3 +37,18 @@ Reject missing, ambiguous or stale terms; never infer, delete or silently
 regenerate another translation. Explicit source-language structural
 changes need a complete separately approved multilingual replacement
 contract. Direct SQL content replacement is not a supported write path.
+
+### Term-scoped multilingual CAS (candidate)
+
+Use editorial_translation_revision(post_id, language) with an existing
+active non-source language. Pass the returned revision plus old_term,
+new_term and expected_html to editorial_translation_cas. Only unique
+plain-text terms are admitted; expected_html must be the complete
+canonical sanitized target document. The complete JSONB map is compared
+after native term update; any collateral change rolls back. This draft
+requires green ORM and cross-transaction acceptance.
+Limits: 32 stored languages, 1 MiB serialized JSONB map, 64 KiB UTF-8
+per document, 4096 characters per plain-text term. No malformed revision
+strings or surrogate code points. These are admission bounds, not a
+production latency guarantee.
+No language creation, fallback edits or source structure changes.
