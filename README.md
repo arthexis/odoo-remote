@@ -47,3 +47,12 @@ bounded ID-keyset pagination and fails rather than silently truncating a result.
 ambiguous matches. Results obey the caller's Odoo access rules and are not a
 transactional catalog snapshot or a guarantee of uniqueness across hidden or
 inactive records. No product, price or quotation mutation is implemented here.
+
+### Offline quotation price planning
+
+The MIT-licensed `odoo_https.pricing` module validates caller-supplied
+CSV manifests and reconciles Decimal unit prices against both aggregate
+and per-line HALF_UP totals. The planner accepts decimal-place quanta,
+uses at most four ticks per line, and fails closed on search exhaustion.
+It neither opens an Odoo session nor creates a product or quotation.
+The caller retains currency/tax policy and must verify persisted prices.
