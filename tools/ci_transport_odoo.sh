@@ -18,12 +18,15 @@ done
 docker exec "$db" pg_isready -h 127.0.0.1 -U odoo -d postgres || { docker logs "$db"; exit 1; }
 common=(--network "$network" -e HOST=db -e USER=odoo -e PASSWORD=disposable_ci_only)
 opts=(-d transport_ci --db_host=db --db_user=odoo --db_password=disposable_ci_only --max-cron-threads=0)
-docker run --rm "${common[@]}" odoo:16.0 odoo "${opts[@]}" -i crm --without-demo=all --stop-after-init --no-http
+docker run --rm "${common[@]}" odoo:16.0 odoo "${opts[@]}" -i crm,product --without-demo=all --stop-after-init --no-http
 docker run --rm -i "${common[@]}" odoo:16.0 odoo shell "${opts[@]}" --no-http <<'PY'
 assert env.cr.dbname == 'transport_ci'
 env.ref('base.user_admin').write({'password': 'synthetic-admin-only'})
 env['res.users'].create({'name':'Synthetic limited user','login':'fixture-limited','password':'synthetic-limited-only','groups_id':[(6,0,[env.ref('base.group_user').id])]})
 env['crm.lead'].create({'name':'Synthetic transport opportunity','type':'opportunity'})
+category = env['product.category'].create({'name':'Synthetic catalog category'})
+for name, sku in [('Synthetic product','SYNTH-UNIQUE'), ('Synthetic duplicate 1','SYNTH-DUP'), ('Synthetic duplicate 2','SYNTH-DUP')]:
+    env['product.template'].create({'name':name,'default_code':sku,'categ_id':category.id,'detailed_type':'consu'})
 env.cr.commit()
 print('TRANSPORT_FIXTURE_OK')
 PY

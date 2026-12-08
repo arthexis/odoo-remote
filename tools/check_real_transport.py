@@ -12,6 +12,7 @@ import threading
 import time
 from odoo_https.client import Client, TransportError
 from odoo_https.adapters import mcp_reader, permission_probe
+from odoo_https.catalog import CatalogReader, CatalogError, CATALOG_METHODS
 
 
 class Proxy(BaseHTTPRequestHandler):
@@ -91,6 +92,22 @@ def run():
             bad_auth = cli('--check', cfg=dict(config, password='deliberately-wrong'))
             assert bad_auth.returncode == 1 and bad_auth.stderr.strip() == 'odoo-domain: authentication_failed'
             print('ODOO_HTTPS_CLI_MCP_ACCEPTANCE_OK')
+            catalog_client = Client(f'https://localhost:{server.server_port}', 'transport_ci',
+                                    list(CATALOG_METHODS), timeout=5)
+            catalog = CatalogReader(catalog_client, admin, page_size=2)
+            field, types, categories, units = catalog.inspect()
+            assert 'consu' in {key for key, label in types}
+            assert any(c['name'] == 'Synthetic catalog category' for c in categories)
+            assert units
+            assert catalog.find_sku('SYNTH-UNIQUE')['name'] == 'Synthetic product'
+            assert catalog.find_sku('SYNTH-ABSENT') is None
+            try:
+                catalog.find_sku('SYNTH-DUP')
+            except CatalogError as exc:
+                assert str(exc) == 'Duplicate catalog internal reference'
+            else:
+                raise AssertionError('Duplicate SKU accepted')
+            print('ODOO_CATALOG_READ_ACCEPTANCE_OK')
         finally:
             server.shutdown()
             server.server_close()
