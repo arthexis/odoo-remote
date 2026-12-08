@@ -17,3 +17,23 @@ Revision stamps preserve PostgreSQL microseconds; metadata includes stored
 translations of protected metadata fields. The caller receives only digests.
 Initial candidate: not approved for installation. Real ORM acceptance,
 including the denial and rollback paths, remains mandatory before merge.
+
+## Multilingual extension boundary
+
+Odoo 16 stores translated values as JSONB, with en_US as the fallback.
+For callable translation fields (including blog.post.content), ordinary
+ORM writes rebuild translations by matching old and new HTML terms; even
+unchanged language entries cannot be assumed to survive byte-for-byte.
+See upstream Odoo 16 odoo/fields.py (the translated field write method)
+and odoo/models.py (update_field_translations).
+
+The native term-update API can preserve other language values for a
+term-only edit but is not an arbitrary replacement of translated HTML.
+A separate multilingual CAS should bind its revision to the entire stored
+language map (including inactive languages), specify the exact language
+and term edit, sanitize complete resulting HTML, and verify all unchanged
+language values byte-for-byte under the same row lock and savepoint.
+Reject missing, ambiguous or stale terms; never infer, delete or silently
+regenerate another translation. Explicit source-language structural
+changes need a complete separately approved multilingual replacement
+contract. Direct SQL content replacement is not a supported write path.

@@ -4,7 +4,7 @@ import json
 import re
 
 from psycopg2.errors import LockNotAvailable, SerializationFailure
-from odoo import api, fields, models, _
+from odoo import api, models, _
 from odoo.exceptions import AccessError, UserError
 from odoo.tools import html_sanitize
 
@@ -30,6 +30,8 @@ class BlogPost(models.Model):
         self = self.with_context({}, lang='en_US', allowed_company_ids=self.env.companies.ids)
         self.check_access_rights('read')
         self.check_access_rights('write')
+        self.check_field_access_rights('read', ['content', 'write_date', *_METADATA])
+        self.check_field_access_rights('write', ['content'])
         if type(ident) is not int or not 0 < ident <= 2147483647:
             raise UserError(_('Invalid editorial request.'))
         row = self.browse(ident).exists()
@@ -43,6 +45,10 @@ class BlogPost(models.Model):
         self.ensure_one()
         self.flush_recordset()
         self.invalidate_recordset()
+        self.check_access_rights('read')
+        self.check_access_rights('write')
+        self.check_field_access_rights('read', ['content', 'write_date', *_METADATA])
+        self.check_field_access_rights('write', ['content'])
         self.check_access_rule('read')
         self.check_access_rule('write')
         # read() serializes relational and date fields in RPC-compatible form.

@@ -102,3 +102,44 @@ class EditorialCAS(TransactionCase):
         with self.assertRaises(UserError):
             self.api.editorial_content_cas(dict(rev,new_content='<p>Changed</p>'))
         self.assertEqual(self.post.content,'<p>Original</p>')
+
+    def test_native_acl_read_and_write_independently(self):
+        admin = self.env['res.users'].create({
+            'name':'ACL editor', 'login':'editorial-acl',
+            'groups_id':[(6,0,[self.env.ref('base.group_system').id,
+                self.env.ref('website.group_website_designer').id])]})
+        api = self.api.with_user(admin)
+        self.assertFalse(api.env.su)
+        rev = api.editorial_cas_revision(self.post.id)
+        access = self.env['ir.model.access'].search([('model_id.model','=','blog.post')])
+        self.assertTrue(access)
+        for permission in ('perm_read', 'perm_write'):
+            original = {a.id:a[permission] for a in access}
+            access.write({permission:False})
+            self.assertFalse(api.check_access_rights(permission[5:], raise_exception=False))
+            with self.assertRaises(AccessError):
+                api.editorial_cas_revision(self.post.id)
+            with self.assertRaises(AccessError):
+                api.editorial_content_cas(dict(rev,new_content='<p>Changed</p>'))
+            for a in access:
+                a.write({permission:original[a.id]})
+        self.assertEqual(api.editorial_cas_revision(self.post.id),rev)
+        result = api.editorial_content_cas(dict(rev,new_content='<p>Changed</p>'))
+        self.assertEqual(result['metadata_sha256'],rev['metadata_sha256'])
+        self.assertEqual(self.post.content,'<p>Changed</p>')
+
+    def test_stored_metadata_translation_is_protected(self):
+        rev = self.api.editorial_cas_revision(self.post.id)
+        self.post.flush_recordset()
+        self.env.cr.execute(
+            "UPDATE blog_post SET name = name || jsonb_build_object('fr_FR', %s::text) WHERE id=%s",
+            ['Titre', self.post.id])
+        self.post.invalidate_recordset()
+        with self.assertRaisesRegex(UserError,'Stale editorial revision'):
+            self.api.editorial_content_cas(dict(rev,new_content='<p>Changed</p>'))
+        self.assertEqual(self.post.content,'<p>Original</p>')
+        fresh = self.api.editorial_cas_revision(self.post.id)
+        self.assertNotEqual(fresh['metadata_sha256'],rev['metadata_sha256'])
+        self.api.editorial_content_cas(dict(fresh,new_content='<p>Changed</p>'))
+        self.env.cr.execute('SELECT name FROM blog_post WHERE id=%s',[self.post.id])
+        self.assertEqual(self.env.cr.fetchone()[0]['fr_FR'],'Titre')
