@@ -37,3 +37,13 @@ all mutation tools remain in the caller. Use dedicated least-privilege accounts.
 
 See [the addon documentation](addons/crm_lifecycle/README.md) for supported
 Odoo 16 lifecycle policy, offline migration scope and backup/restore acceptance.
+
+## Catalog discovery (read only)
+
+`odoo_https.catalog.CatalogReader(client, credentials)` inspects product type
+metadata, categories and units using explicitly allowlisted methods. It uses
+bounded ID-keyset pagination and fails rather than silently truncating a result.
+`find_sku(sku)` looks up an exact visible, active template SKU and rejects
+ambiguous matches. Results obey the caller's Odoo access rules and are not a
+transactional catalog snapshot or a guarantee of uniqueness across hidden or
+inactive records. No product, price or quotation mutation is implemented here.
