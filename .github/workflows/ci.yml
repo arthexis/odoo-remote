@@ -1,0 +1,63 @@
+name: Tests
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s tests -v
+  odoo16:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Test synthetic records on an isolated database
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker pull postgres:15-alpine
+          docker pull odoo:16.0
+          network="lifecycle-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          database="${network}-db"
+          cleanup() {
+            docker rm -f "$database" >/dev/null 2>&1 || true
+            docker network rm "$network" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          docker network create --internal "$network"
+          docker run -d --name "$database" --network "$network" --network-alias db \
+            --tmpfs /var/lib/postgresql/data:rw,size=1g \
+            -e POSTGRES_USER=odoo -e POSTGRES_PASSWORD=disposable_ci_only \
+            -e POSTGRES_DB=postgres postgres:15-alpine
+          for attempt in $(seq 1 120); do
+            if docker exec "$database" pg_isready -h 127.0.0.1 -U odoo -d postgres >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          docker exec "$database" pg_isready -h 127.0.0.1 -U odoo -d postgres || { docker logs "$database"; exit 1; }
+          docker run --rm --network "$network" -e HOST=db -e USER=odoo \
+            -e PASSWORD=disposable_ci_only -v "$GITHUB_WORKSPACE/addons:/mnt/extra-addons:ro" \
+            odoo:16.0 odoo -d lifecycle_ci -i crm_lifecycle \
+            --db_host=db --db_user=odoo --db_password=disposable_ci_only \
+            --test-enable --test-tags /crm_lifecycle --without-demo=all \
+            --stop-after-init --http-interface=127.0.0.1 --log-level=test 2>&1 | tee /tmp/lifecycle-ci.log
+          grep -Eq '0 failed, 0 error\(s\) of [1-9][0-9]* tests' /tmp/lifecycle-ci.log
+          docker run --rm -i --network "$network" -e HOST=db -e USER=odoo \
+            -e PASSWORD=disposable_ci_only -v "$GITHUB_WORKSPACE/addons:/mnt/extra-addons:ro" \
+            odoo:16.0 odoo shell -d lifecycle_ci --no-http \
+            --db_host=db --db_user=odoo --db_password=disposable_ci_only \
+            < tools/orm_concurrency_check.py 2>&1 | tee /tmp/lifecycle-concurrency.log
+          grep -Fx CRM_CONCURRENCY_OK /tmp/lifecycle-concurrency.log
+          docker exec "$database" createdb -h 127.0.0.1 -U odoo lifecycle_rename_ci
+          docker run --rm --network "$network" -e PGPASSWORD=disposable_ci_only \
+            -v "$GITHUB_WORKSPACE/tools:/ci-tools:ro" --entrypoint python3 \
+            odoo:16.0 /ci-tools/check_legacy_rename.py
+          bash tools/ci_legacy_upgrade.sh "$network" "$database"
+      - name: Test HTTPS, CLI and MCP against real Odoo 16
+        run: bash tools/ci_transport_odoo.sh

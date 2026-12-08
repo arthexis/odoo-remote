@@ -19,3 +19,21 @@ The caller is responsible for restricting model access and requested fields,
 and for protecting stdin, stdout, and server-side access.
 
 Run the synthetic tests with `python3 -m unittest discover -s tests -v`.
+
+### Domain CLI and MCP compatibility
+
+Run `python -m odoo_https.domain --model MODEL --domain '[]' --fields id --limit 20`
+with trusted JSON transport configuration on stdin. The same configuration supports
+`--check` for version/authentication and `--rights` (alias `--crm-check`) for
+read-only permission probes using an explicit `probe_models` list and allowlist.
+`check_access_rights` only checks permissions; it never executes those operations.
+
+Use `odoo_https.adapters.mcp_reader` to create a read callback with the existing
+content envelope, stable error codes, per-call credential callback, and optional
+consumer-specific error factory. Model/field policy, credential acquisition and
+all mutation tools remain in the caller. Use dedicated least-privilege accounts.
+
+## CRM Lifecycle
+
+See [the addon documentation](addons/crm_lifecycle/README.md) for supported
+Odoo 16 lifecycle policy, offline migration scope and backup/restore acceptance.
