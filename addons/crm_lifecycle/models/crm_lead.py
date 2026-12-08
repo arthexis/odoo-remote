@@ -56,6 +56,12 @@ class CrmLead(models.Model):
         if remaining:
             return super(CrmLead, remaining)._handle_won_lost(vals)
 
+    @api.model_create_multi
+    def create(self, vals_list):
+        if not self.env.su and any("lifecycle_paid_archived" in vals for vals in vals_list):
+            raise AccessError("The paid archive marker is managed by the lifecycle job.")
+        return super().create(vals_list)
+
     def write(self, vals):
         if "lifecycle_paid_archived" in vals and not self.env.su:
             raise AccessError("The paid archive marker is managed by the lifecycle job.")

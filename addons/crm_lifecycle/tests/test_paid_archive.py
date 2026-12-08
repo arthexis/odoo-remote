@@ -110,3 +110,8 @@ class TestPaidArchive(TransactionCase):
                 {"lifecycle_paid_archived": True}
             )
         self.assertFalse(lead.lifecycle_paid_archived)
+        with self.assertRaises(AccessError):
+            self.Lead.with_user(self.env.ref("base.user_admin")).create({
+                "name": "Synthetic marker attempt",
+                "lifecycle_paid_archived": True,
+            })

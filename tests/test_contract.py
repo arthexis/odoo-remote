@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def load_model():
     odoo = types.ModuleType("odoo")
-    odoo.api = types.SimpleNamespace(model=lambda fn: fn)
+    odoo.api = types.SimpleNamespace(model=lambda fn: fn, model_create_multi=lambda fn: fn)
     odoo.fields = types.SimpleNamespace(Boolean=lambda **kwargs: None,
                                         Datetime=types.SimpleNamespace(now=lambda: datetime(2026, 1, 31)))
     odoo.models = types.SimpleNamespace(Model=object)
