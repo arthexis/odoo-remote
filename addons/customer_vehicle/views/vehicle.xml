@@ -10,6 +10,7 @@
         <field name="model_year"/>
         <field name="vin"/>
         <field name="company_id" groups="base.group_multi_company"/>
+        <field name="company_id" groups="!base.group_multi_company" invisible="1"/>
       </tree>
     </field>
   </record>
@@ -20,6 +21,7 @@
       <form><sheet><group>
         <field name="partner_id"/>
         <field name="company_id" groups="base.group_multi_company"/>
+        <field name="company_id" groups="!base.group_multi_company" invisible="1"/>
         <field name="brand"/>
         <field name="model"/>
         <field name="model_year"/>
