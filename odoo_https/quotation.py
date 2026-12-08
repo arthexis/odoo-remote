@@ -1,4 +1,5 @@
 """Pure tax-exclusive, zero-discount quotation planning and snapshot verification."""
+from typing import Optional
 from dataclasses import dataclass
 import math
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP, localcontext
@@ -59,8 +60,8 @@ def rounded(n, q):
 class Line:
     sequence: int
     name: str
-    product: int | None = None
-    uom: int | None = None
+    product: Optional[int] = None
+    uom: Optional[int] = None
     quantity: Decimal = Decimal(0)
     price: Decimal = Decimal(0)
     tax_ids: tuple = ()
