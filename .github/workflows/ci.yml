@@ -81,5 +81,18 @@ jobs:
             --test-enable --test-tags /customer_vehicle --without-demo=all \
             --stop-after-init --http-interface=127.0.0.1 --log-level=test 2>&1 | tee /tmp/vehicle-ci.log
           grep -F "0 failed, 0 error(s) of 5 tests" /tmp/vehicle-ci.log
+          docker run --rm --network "$network" -e HOST=db -e USER=odoo \
+            -e PASSWORD=disposable_ci_only -v "$GITHUB_WORKSPACE/addons:/mnt/extra-addons:ro" \
+            odoo:16.0 odoo -d draft_ci -i quotation_draft \
+            --db_host=db --db_user=odoo --db_password=disposable_ci_only \
+            --test-enable --test-tags /quotation_draft --without-demo=all \
+            --stop-after-init --http-interface=127.0.0.1 --log-level=test 2>&1 | tee /tmp/draft-ci.log
+          grep -F "0 failed, 0 error(s) of 8 tests" /tmp/draft-ci.log
+          docker run --rm -i --network "$network" -e HOST=db -e USER=odoo \
+            -e PASSWORD=disposable_ci_only -v "$GITHUB_WORKSPACE/addons:/mnt/extra-addons:ro" \
+            odoo:16.0 odoo shell -d draft_ci --no-http \
+            --db_host=db --db_user=odoo --db_password=disposable_ci_only \
+            < tools/check_draft_concurrency.py 2>&1 | tee /tmp/draft-concurrency.log
+          grep -Fx ODOO_QUOTATION_DRAFT_CONCURRENCY_OK /tmp/draft-concurrency.log
       - name: Test HTTPS, CLI and MCP against real Odoo 16
         run: bash tools/ci_transport_odoo.sh
