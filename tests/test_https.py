@@ -53,6 +53,26 @@ class TestHTTPS(unittest.TestCase):
         self.assertEqual(len(Connection.instances), 1)
 
     @patch('odoo_https.client.http.client.HTTPSConnection', Connection)
+    def test_xmlrpc_fault_classification_and_redaction(self):
+        cases = (
+            (3, 'Private authentication detail', 'access_denied'),
+            (4, "Object 'private.model' doesn't exist or is inaccessible", 'access_denied'),
+            (1, 'Private application error', 'transport_unavailable'),
+            (2, 'Private warning', 'transport_unavailable'),
+            (1, "KeyError: 'private.model'", 'model_unavailable'),
+            (1, 'odoo.exceptions.AccessError: private detail', 'access_denied'),
+        )
+        for fault_code, detail, expected_code in cases:
+            with self.subTest(fault_code=fault_code, expected_code=expected_code):
+                fault = xmlrpc.client.Fault(fault_code, detail)
+                Connection.responses = [response(7), Response(xmlrpc.client.dumps(fault).encode())]
+                with self.assertRaises(TransportError) as error:
+                    self.client.call('user', 'secret', 'res.partner', 'search_read')
+                self.assertEqual(error.exception.code, expected_code)
+                self.assertEqual(str(error.exception), 'Request failed')
+                self.assertTrue(error.exception.__suppress_context__)
+
+    @patch('odoo_https.client.http.client.HTTPSConnection', Connection)
     def test_failure_is_redacted_and_bounded(self):
         for body in (b'x' * (MAX_RESPONSE + 1), b'private invalid xml'):
             Connection.responses = [Response(body)]
