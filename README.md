@@ -80,3 +80,16 @@ and totals. Missing or malformed data is unavailable, not verified.
 Only bounded IEEE-754 noise at the currency boundary is tolerated.
 The caller is responsible for snapshot consistency, authorization,
 tax policy, and all writes. No retries or persistence guarantees.
+
+### Native quotation discovery
+
+Use QuotationReader from odoo_https.quotation_search with the existing
+read-only HTTPS client, caller-owned credentials and the sale.order
+search_read allowlist. Explicit folio (exact), customer (ilike), template
+and product filters combine with AND. Optional free text uses native OR
+across order name, customer name, customer reference and line description.
+Odoo supplies its usual ilike wildcard, language and record-rule semantics.
+Template filtering requires sale_management. All sale order states may
+match; currency and state accompany each result. Results use native
+date_order/id descending order and ordinary offset pagination, not fuzzy
+ranking or a cross-request snapshot. No server addon or writes are needed.

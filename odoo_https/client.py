@@ -66,7 +66,9 @@ class Client:
             raise
         except xmlrpc.client.Fault as exc:
             fault = exc.faultString if isinstance(exc.faultString, str) else ""
-            code = ('access_denied' if 'AccessError' in fault or 'AccessDenied' in fault
+            # Odoo /xmlrpc/2 sends numeric faults for AccessDenied and AccessError.
+            code = ('access_denied' if exc.faultCode in (3, 4)
+                    or 'AccessError' in fault or 'AccessDenied' in fault
                     else 'model_unavailable' if 'KeyError:' in fault or ("Object " in fault and "doesn't exist" in fault)
                     else 'transport_unavailable')
             raise TransportError('Request failed', code) from None
